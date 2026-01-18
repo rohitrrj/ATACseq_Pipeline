@@ -1,33 +1,20 @@
 # ATAC-seq Analysis Pipeline
-![License](https://img.shields.io/badge/license-MIT-blue.svg)
-![Python](https://img.shields.io/badge/python-2.7+-blue.svg)
-![Bioinformatics](https://img.shields.io/badge/bioinformatics-ATAC--seq-brightgreen.svg)
 
 A comprehensive pipeline for processing and analyzing ATAC-seq (Assay for Transposase-Accessible Chromatin using sequencing) data. This pipeline automates the entire workflow from raw FastQ files to peak calling, including quality control and visualization steps.
 
-## Table of Contents
-- [Features](#features)
-- [Prerequisites](#prerequisites)
-- [Installation](#installation)
-- [Usage](#usage)
-- [Pipeline Steps](#pipeline-steps)
-- [Output Structure](#output-structure)
-- [Quality Control](#quality-control)
-- [Configuration](#configuration)
-- [Troubleshooting](#troubleshooting)
-
 ## Features
 - Automated processing of paired-end ATAC-seq data
-- Comprehensive quality control metrics
 - Adapter trimming and read preprocessing
-- Alignment to reference genome
-- Peak calling with MACS2
-- Generate genome browser visualization files
-- TSS enrichment analysis
-- Insert size distribution analysis
-- Library complexity estimation
+- Alignment to reference genome (Bowtie2)
+- Post-alignment processing (duplicate removal, mitochondrial read filtering)
+- Peak calling (MACS2)
+- Quality Control (FastQC, TSS enrichment, Insert size distribution, Library complexity)
+- Visualization track generation (bedGraph, TDF)
 
 ## Prerequisites
+
+### Tools
+Ensure the following tools are installed and available in your environment (or loaded via modules):
 - Python 2.7+
 - FastQC (v0.11.2+)
 - Bowtie2 (v2.2.4+)
@@ -40,129 +27,98 @@ A comprehensive pipeline for processing and analyzing ATAC-seq (Assay for Transp
 - Preseq (v1.0.2+)
 - NGSplot (v2.47+)
 
-## Installation
+### Python Dependencies
+The python scripts in `ATAC_scripts/` require the following Python packages:
+- `biopython`
+- `python-Levenshtein`
+- `numpy`
+- `pysam`
+- `matplotlib`
 
-1. Clone the repository:
+You can install them via pip:
 ```bash
-git clone https://github.com/rohitrrj/ATACseq_Pipeline.git
-cd ATACseq_Pipeline
+pip install biopython python-Levenshtein numpy pysam matplotlib
 ```
 
-2. Ensure all required modules are available:
+## Configuration
+
+This pipeline consists of a main bash script `ATAC_seq_preprocess.sh` and a configuration file `conf.txt`.
+
+**Important:** The scripts currently contain hardcoded paths specific to a cluster environment (SGE). You **must** update these paths to match your environment before running the pipeline.
+
+### 1. Edit `conf.txt`
+Update the `conf.txt` file to point to your data and project directories.
+
 ```bash
-module load python fastqc/0.11.2 bowtie/2.2.4 MACS2/2.1.1 java/latest
-module load samtools/1.3 picard-tools/1.92 preseq/1.0.2 bedtools/2.25.0
-module load r/3.2.2 igvtools/2.3.3 ngsplot/2.47
+## Set Up the path Variables
+# Data Directory path (where your raw fastq files are)
+myDATADIR="/path/to/raw/data"
+
+# Project Directory path (where output Analysis folder will be created)
+myPROJDIR="/path/to/project/output"
+
+# ATAC Scripts Directory path (path to the ATAC_scripts folder in this repo)
+mySCRIPTSDIR="/path/to/ATACseq_Pipeline/ATAC_scripts"
+
+# Sample Name file
+# Note: Ensure myRawDATADIR is defined or use absolute path
+mySampleFile="${myDATADIR}/samples.txt"
 ```
 
-3. Configure your project:
-```bash
-cp conf.txt.example conf.txt
-# Edit conf.txt with your project-specific paths
-```
+### 2. Update `ATAC_seq_preprocess.sh`
+
+Open `ATAC_seq_preprocess.sh` and modify the following:
+
+- **Scheduler Directives:** The top of the script contains SGE directives (`#$ ...`). Update these for your job scheduler or remove them if running locally.
+- **Hardcoded Paths:** Search for and replace the following paths with locations valid on your system:
+    - Reference Genome Index (Bowtie2): `/srv/gsfs0/shared_data/RefGenomes/H_sapiens/hg19/indexes/bowtie/2.2.4/hg19`
+    - Reference Genome Fasta: `/srv/gsfs0/shared_data/RefGenomes/H_sapiens/hg19/hg19.fa`
+    - Reference Genome Fasta Index: `/srv/gsfs0/shared_data/RefGenomes/H_sapiens/hg19/hg19.fa.fai`
+    - Picard Tools Jar: `/srv/gsfs0/software/picard-tools/1.92/CollectInsertSizeMetrics.jar`
+- **Email:** Update the email address in `#$ -M jadhav@stanford.edu` if using the scheduler notification.
 
 ## Usage
 
-1. Prepare your sample file (one sample per line):
-```bash
-echo "sample1" > samples.txt
-echo "sample2" >> samples.txt
-```
+1.  **Prepare Sample File:**
+    Create a text file (referenced in `conf.txt` as `mySampleFile`) containing the sample names, one per line.
 
-2. Structure your input data:
-```
-/path/to/data/
-├── sample1_R1.fastq
-├── sample1_R2.fastq
-├── sample2_R1.fastq
-└── sample2_R2.fastq
-```
+    Example `samples.txt`:
+    ```
+    Sample1
+    Sample2
+    ```
 
-3. Run the pipeline:
-```bash
-./ATAC_seq_preprocess.sh
-```
+2.  **Organize Input Data:**
+    Ensure your raw FastQ files are in `myDATADIR` and follow the naming convention:
+    - `${SampleName}_R1.fastq` (or `.fastq.gz`)
+    - `${SampleName}_R2.fastq` (or `.fastq.gz`)
 
-## Pipeline Steps
+3.  **Run the Pipeline:**
+    Execute the main script:
+    ```bash
+    ./ATAC_seq_preprocess.sh
+    ```
 
-1. **Quality Control** (FastQC)
-   - Raw read quality assessment
-   - Adapter content analysis
-   
-2. **Read Preprocessing**
-   - Adapter trimming
-   - Quality filtering
-   
-3. **Alignment** (Bowtie2)
-   - Mapping to reference genome
-   - Remove unmapped/low-quality reads
-   
-4. **Post-alignment Processing**
-   - Remove duplicates
-   - Remove mitochondrial reads
-   - Filter for chromosomes 1-22
-   
-5. **Peak Calling** (MACS2)
-   - Identify accessible regions
-   - Generate signal tracks
+    *Note: If running on a cluster, submit the job using your scheduler's submit command (e.g., `qsub ATAC_seq_preprocess.sh`).*
 
 ## Output Structure
+
+The pipeline creates an `Analysis` directory in your `myPROJDIR` with the following structure:
+
 ```
 Analysis/
 ├── trim/                  # Trimmed FastQ files
-├── fastqc/                # Quality control reports
-├── bowtie/                # Alignment files
-├── QC/                    # QC metrics and plots
+├── fastqc/                # FastQC reports
+├── bowtie/                # Aligned SAM/BAM files
+├── QC/                    # QC metrics, plots, filtered BAMs, bedGraphs, TDFs
 └── Peaks/                 # MACS2 peak calls
 ```
 
-## Quality Control
-The pipeline generates several QC metrics:
-- TSS enrichment scores
-- Insert size distributions
-- Library complexity estimates
-- Alignment statistics
-- Peak quality metrics
-
-## Configuration
-Edit `conf.txt` to specify:
-- Data directory
-- Project directory
-- Scripts directory
-- Sample file location
-
-Example configuration:
-```bash
-myDATADIR="/path/to/data"
-myPROJDIR="/path/to/project"
-mySCRIPTSDIR="/path/to/scripts"
-mySampleFile="samples.txt"
-```
-
-## Troubleshooting
-
-### Common Issues
-
-1. **Module Load Errors**
-   - Ensure all required modules are available on your system
-   - Check module versions match requirements
-
-2. **Memory Issues**
-   - Adjust -l h_vmem in script header
-   - Split processing into smaller batches
-
-3. **Missing Reference Files**
-   - Verify reference genome paths
-   - Check file permissions
-
-### Error Messages
-
-- `Error: cannot find input file` - Check file paths in conf.txt
-- `Segmentation fault` - Increase memory allocation
-- `Command not found` - Ensure all modules are loaded
-
-## License
-This project is licensed under the MIT License - see the LICENSE file for details.
+## Quality Control Outputs
+- **FastQC:** Basic read quality.
+- **Insert Size Metrics:** Histogram of fragment sizes (Picard).
+- **TSS Enrichment (V-plot):** Enrichment of reads around Transcription Start Sites (requires `parsed_hg19_RefSeq.merged.bed` in `ATAC_scripts`).
+- **Library Complexity:** Yield estimates (Preseq).
 
 ## Applications
 This pipeline has been used in the following publications:
@@ -179,8 +135,5 @@ This pipeline has been used in the following publications:
    - PMID: [36171288](https://pubmed.ncbi.nlm.nih.gov/36171288)
    - Applied for chromatin accessibility analysis in T cell exhaustion studies
 
-Code availability:
-⭐ [rohitrrj/ATACseq_Pipeline](https://github.com/rohitrrj/ATACseq_Pipeline) - Comprehensive ATAC-seq data analysis pipeline for chromatin accessibility studies
-
-## Contributing
-Contributions are welcome! Please read the contributing guidelines before submitting pull requests.
+## License
+MIT License
